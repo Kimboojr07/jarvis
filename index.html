@@ -42,13 +42,36 @@ form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}label{display:grid;gap
 .scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #fff3}
 .retour{margin-bottom:12px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+
+body{background:radial-gradient(ellipse at 15% 0%,#141b2a,transparent 55%),#090b10 fixed}
+:root{--card:#0d111a;--bg:#090b10}
+h1,h2{font-weight:300}h1{font-size:2rem}
+section{border:1px solid #ffffff12}
+button{background:#ffffff0a;border:1px solid color-mix(in srgb,var(--c1) 45%,transparent);color:var(--fg)}
+button:hover{border-color:var(--c2)}
+.orbe,.orbe.ecoute,.orbe.parle{width:min(88vw,62vh,600px);padding:0;background:none;box-shadow:none;border:0;animation:none}
+.orbe canvas{width:100%;height:100%;display:block}
+#accueil.actif{gap:12px;padding-top:110px}
+#accueil h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#horloge{position:absolute;top:calc(14px + env(safe-area-inset-top));right:20px;text-align:center}
+#horloge b{display:block;font:600 3.4rem/1 "Oswald","Arial Narrow",sans-serif;text-shadow:0 0 18px #fff8}
+#horloge span{font-size:.7rem;letter-spacing:.2em;opacity:.55}
+#horloge i{display:block;font:normal 700 1.6rem "Oswald","Arial Narrow",sans-serif;letter-spacing:.12em;opacity:.15}
+#menu{background:#05070cd9}
+#menu div{grid-template-columns:repeat(2,1fr);width:min(92vw,700px)}
+#menu button{text-align:left;min-height:130px;padding:20px;font-size:1.5rem;font-weight:300;background:var(--card);border-color:#ffffff14;box-shadow:0 0 40px color-mix(in srgb,var(--c1) 14%,transparent)}
+#menu button::before{content:"";display:block;width:14px;height:2px;background:var(--c1);margin-bottom:14px}
+#menu small{display:block;font-size:.75rem;opacity:.5;margin-top:6px}
+#menu button:first-child{grid-column:1/-1;min-height:90px}
+@media(max-width:480px){#menu button{font-size:1.15rem;padding:14px;min-height:110px}}
 </style>
 </head>
 <body>
 
 <div class="ecran actif" id="accueil">
  <h1>Jarvis</h1>
- <button class="orbe" id="orbe" aria-label="Parler à Jarvis"></button>
+ <div id="horloge"><i>JARVIS</i><b id="heure"></b><span id="ladate"></span></div>
+ <button class="orbe" id="orbe" aria-label="Parler à Jarvis"><canvas id="sphere" width="800" height="800"></canvas></button>
  <div id="etat">Touche la sphère et parle.</div>
  <div id="reponse" aria-live="polite"></div>
  <form class="cmd" id="cmd"><input id="texte" aria-label="Écrire à Jarvis" placeholder="Ou écris ici, par exemple : ouvre la comptabilité"><button>Envoyer</button></form>
@@ -89,10 +112,7 @@ form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}label{display:grid;gap
 </div>
 
 <button id="bmenu" aria-label="Menu" aria-expanded="false">☰</button>
-<nav id="menu" aria-label="Menu principal"><div>
- <button data-va="accueil">Accueil</button><button data-va="compta">Comptabilité</button>
- <button data-va="agenda">Agenda</button><button data-va="prospects">Prospects</button><button data-va="reglages">Réglages</button>
-</div></nav>
+<nav id="menu" aria-label="Menu principal"><div><button data-va="accueil">Accueil<small>À l’écoute</small></button><button data-va="compta">Comptabilité<small>Commissions et livre des recettes</small></button><button data-va="agenda">Agenda<small>Bientôt disponible</small></button><button data-va="prospects">Prospects<small>Bientôt disponible</small></button><button data-va="reglages">Réglages<small>Couleurs et voix</small></button></div></nav>
 
 <script>
 
@@ -196,6 +216,33 @@ $('#voix').onchange=e=>{prefs.voix=e.target.value;sp()};
 $('#parle').onchange=e=>{prefs.parle=e.target.checked;sp()};
 couleurs();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+<script>
+function horloge(){const n=new Date();$('#heure').textContent=n.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});$('#ladate').textContent=n.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).toUpperCase()}
+horloge();setInterval(horloge,1000);
+const cv=$('#sphere'),g=cv.getContext('2d'),R=370;
+const pts=Array.from({length:4500},()=>{const z=Math.random()*2-1,a=Math.random()*6.283,r=Math.sqrt(1-z*z);return[r*Math.cos(a),z,r*Math.sin(a)]});
+const fils=Array.from({length:14},()=>({i:Math.random()*3.14,j:Math.random()*6.28,v:.3+Math.random()}));
+const calme=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let angle=0,force=0;
+function proj(x,y,z){const c=Math.cos(angle),s=Math.sin(angle);return[400+(x*c+z*s)*R,400+y*R,z*c-x*s]}
+function dessine(t){
+  requestAnimationFrame(dessine);
+  if(!$('#accueil').classList.contains('actif'))return;
+  const cl=$('#orbe').classList,parle=cl.contains('parle'),actif=parle||cl.contains('ecoute');
+  force+=((actif?1:0)-force)*.05;
+  if(!calme)angle+=.0015+force*.006;
+  g.clearRect(0,0,800,800);
+  const h=g.createRadialGradient(400,400,0,400,400,R);h.addColorStop(0,prefs.c2+'33');h.addColorStop(1,prefs.c1+'0a');
+  g.fillStyle=h;g.beginPath();g.arc(400,400,R,0,6.283);g.fill();
+  const beat=parle&&!calme?1+Math.sin(t/110)*.025:1;
+  g.fillStyle=prefs.c1;
+  for(const p of pts){const q=proj(p[0]*beat,p[1]*beat,p[2]*beat),bord=Math.hypot(q[0]-400,q[1]-400)/R;g.globalAlpha=(.15+Math.pow(bord,6)*.85)*(1-force*.6);g.fillRect(q[0],q[1],2,2)}
+  g.lineWidth=1.6;g.strokeStyle='#a9d4ff';g.shadowColor=prefs.c1;g.shadowBlur=10;g.globalAlpha=force;
+  if(force>.02)for(const f of fils){g.beginPath();for(let k=0;k<=90;k++){const a=k/90*6.283,w=Math.sin(a*5+(calme?0:t/400*f.v))*.06,x=Math.cos(a),y=Math.sin(a)*Math.cos(f.i)+w,z=Math.sin(a)*Math.sin(f.i),n=Math.hypot(x,y,z),x2=x*Math.cos(f.j)-y*Math.sin(f.j),y2=x*Math.sin(f.j)+y*Math.cos(f.j),q=proj(x2/n,y2/n,z/n);k?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])}g.stroke()}
+  g.shadowBlur=0;g.globalAlpha=1;
+}
+requestAnimationFrame(dessine);
 </script>
 </body>
 </html>
