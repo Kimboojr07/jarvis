@@ -229,7 +229,22 @@ function commande(texte){
     if(c){aller(c[0]);dire(c[0]==='accueil'?'Retour à l\u2019accueil.':'J\u2019ouvre '+NOMS[c[0]]+'.');return}
   }
   if(/combien.*(mois|encaisse)|recettes? du mois/.test(t)){aller('compta');dire($('#total').textContent||'Pas encore de recette.');return}
-  dire('Je n\u2019ai pas compris. Essaie par exemple : ouvre la comptabilité, ou ouvre l\u2019agenda.');
+  discuter(texte);
+}
+const histo=[];
+async function discuter(texte){
+  if(typeof db==='undefined'||!db){dire('Je ne peux pas joindre mon cerveau pour le moment.');return}
+  const {data:{session}}=await db.auth.getSession();
+  if(!session){dire('Connecte-toi d\u2019abord dans la comptabilité, pour que je puisse discuter avec toi.');return}
+  histo.push({role:'user',content:texte});if(histo.length>20)histo.splice(0,histo.length-20);
+  $('#etat').textContent='Je réfléchis…';$('#orbe').classList.add('ecoute');
+  try{
+    const {data,error}=await db.functions.invoke('jarvis-chat',{body:{messages:histo}});
+    if(error||!data||!data.reponse)throw new Error(error?error.message:(data&&data.error)||'réponse vide');
+    histo.push({role:'assistant',content:data.reponse});
+    $('#etat').textContent='';dire(data.reponse);
+  }catch(e){histo.pop();$('#etat').textContent='';dire('Je n\u2019ai pas réussi à joindre l\u2019IA. '+e.message)}
+  finally{$('#orbe').classList.remove('ecoute')}
 }
 $('#cmd').onsubmit=e=>{e.preventDefault();const v=$('#texte').value.trim();if(v){$('#texte').value='';commande(v)}};
 
