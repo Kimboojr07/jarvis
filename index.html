@@ -64,6 +64,8 @@ button:hover{border-color:var(--c2)}
 #menu small{display:block;font-size:.75rem;opacity:.5;margin-top:6px}
 #menu button:first-child{grid-column:1/-1;min-height:90px}
 @media(max-width:480px){#menu button{font-size:1.15rem;padding:14px;min-height:110px}}
+html{background:#090b10}
+body{background:radial-gradient(ellipse at 15% 0%,#141b2a80,transparent 55%) fixed}
 </style>
 </head>
 <body>
@@ -82,6 +84,10 @@ button:hover{border-color:var(--c2)}
  <h1>Comptabilité</h1>
 
 
+<p id="msg" role="status"></p>
+<section><form id="login"><label>E-mail <input type="email" name="email" autocomplete="username" required></label><label>Mot de passe <input type="password" name="mdp" autocomplete="current-password" required></label><button>Se connecter</button></form>
+<button type="button" id="sortir" hidden>Se déconnecter</button></section>
+<div id="donnees" hidden>
 <section><h2>Ajouter un propriétaire</h2>
 <form id="fp"><label>Nom <input name="nom" required></label><label>Logements <input name="logements"></label><button>Ajouter</button></form>
 <p id="props"></p></section>
@@ -96,8 +102,9 @@ button:hover{border-color:var(--c2)}
 <div class="scroll"><table id="attente"></table></div></section>
 <section><h2>Livre des recettes</h2><p id="total"></p><div class="scroll"><table id="livre"></table></div>
 <p><button id="csv">Exporter le livre (CSV)</button></p></section>
-<section><h2>Sauvegarde</h2><p><button id="save">Télécharger une sauvegarde</button></p><label>Restaurer une sauvegarde <input type="file" id="load" accept=".json"></label></section>
+<section><h2>Sauvegarde</h2><p><button id="save">Télécharger une sauvegarde</button></p></section>
 
+</div>
 </div>
 
 <div class="ecran" id="agenda"><button class="retour" data-va="accueil">Retour</button><section><h1>Agenda</h1><p>Ce module arrive bientôt.</p></section></div>
@@ -114,17 +121,29 @@ button:hover{border-color:var(--c2)}
 <button id="bmenu" aria-label="Menu" aria-expanded="false">☰</button>
 <nav id="menu" aria-label="Menu principal"><div><button data-va="accueil">Accueil<small>À l’écoute</small></button><button data-va="compta">Comptabilité<small>Commissions et livre des recettes</small></button><button data-va="agenda">Agenda<small>Bientôt disponible</small></button><button data-va="prospects">Prospects<small>Bientôt disponible</small></button><button data-va="reglages">Réglages<small>Couleurs et voix</small></button></div></nav>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
-
-const CLE='jarvis-compta',$=s=>document.querySelector(s);
-let d={props:[],lignes:[]};
-try{d=JSON.parse(localStorage.getItem(CLE))||d}catch(e){}
+const $=s=>document.querySelector(s);
+const db=window.supabase?supabase.createClient('https://duulngbuqdavqofkrogd.supabase.co','sb_publishable_ICVGqzJRFdalaB78f-U9KA_coVmWC5w'):null;
+let d={props:[],lignes:[]},connecte=false;
 const eur=c=>(c/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
 const cents=v=>Math.round((Number(v)||0)*100);
 const jour=()=>new Date().toLocaleDateString('sv-SE');
-function sauver(){try{localStorage.setItem(CLE,JSON.stringify(d))}catch(e){$('#total').after('Enregistrement impossible : fais une sauvegarde.')}afficher()}
-function rang(t,cells,tag='td'){const tr=t.insertRow();cells.forEach(c=>{const x=document.createElement(tag);x.append(c);tr.append(x)});}
-function bouton(txt,fn){const b=document.createElement('button');b.type='button';b.textContent=txt;b.onclick=fn;return b}
+const msg=t=>$('#msg').textContent=t;
+async function charger(){
+  const [p,l]=await Promise.all([db.from('proprietaires').select('*').order('created_at'),db.from('lignes').select('*').order('created_at')]);
+  const err=p.error||l.error;
+  if(err){msg('Erreur de chargement : '+err.message);return}
+  d={props:p.data,lignes:l.data.map(x=>({id:x.id,prop:x.proprietaire_id,periode:x.periode,total:x.total_cents,paye:x.paye,moyen:x.moyen,annule:x.annule}))};
+  msg('');afficher();
+}
+async function ecrire(requete){
+  const {error}=await requete;
+  if(error){msg('Non enregistré : '+error.message);return false}
+  await charger();return true;
+}
+function rang(t,cells,tag='td'){const tr=t.insertRow();cells.forEach(c=>{const x=document.createElement(tag);x.append(c??'');tr.append(x)})}
+function bouton(txt,fn){const b=document.createElement('button');b.type='button';b.textContent=txt;b.onclick=async()=>{b.disabled=true;await fn();b.disabled=false};return b}
 const nom=id=>(d.props.find(p=>p.id===id)||{}).nom||'?';
 function afficher(){
   $('#props').textContent=d.props.map(p=>p.nom+(p.logements?' ('+p.logements+')':'')).join(', ')||'Ajoute ton premier propriétaire.';
@@ -132,26 +151,40 @@ function afficher(){
   const a=$('#attente'),l=$('#livre');a.textContent='';l.textContent='';
   rang(a,['Propriétaire','Période','Montant','',''],'th');
   d.lignes.filter(x=>!x.paye).forEach(x=>rang(a,[nom(x.prop),x.periode,eur(x.total),
-    bouton('Marquer payé',()=>{const j=$('#date').value;if(!j||j>jour())return alert("Choisis une date d'encaissement valide.");if(!confirm('Inscrire '+eur(x.total)+' au livre des recettes ?'))return;x.paye=j;x.moyen=$('#moyen').value;sauver()}),
-    bouton('Supprimer',()=>{if(confirm('Supprimer cette ligne ?')){d.lignes=d.lignes.filter(y=>y!==x);sauver()}})]));
+    bouton('Marquer payé',async()=>{const j=$('#date').value;if(!j||j>jour())return alert("Choisis une date d'encaissement valide.");if(confirm('Inscrire '+eur(x.total)+' au livre des recettes ?'))await ecrire(db.from('lignes').update({paye:j,moyen:$('#moyen').value}).eq('id',x.id).is('paye',null))}),
+    bouton('Supprimer',async()=>{if(confirm('Supprimer cette ligne ?'))await ecrire(db.from('lignes').delete().eq('id',x.id).is('paye',null))})]));
   rang(l,['Date','Client','Période','Moyen','Montant',''],'th');
   const payes=d.lignes.filter(x=>x.paye).sort((a,b)=>a.paye.localeCompare(b.paye));
   payes.forEach(x=>rang(l,[x.paye,nom(x.prop),x.periode,x.moyen,eur(x.total),
-    x.annule||x.total<0?(x.annule?'Annulée':'Correction'):bouton('Annuler',()=>{if(!confirm('Ajouter une ligne de correction ?'))return;x.annule=true;d.lignes.push({...x,total:-x.total,paye:jour(),annule:false});sauver()})]));
+    x.annule?'Annulée':x.total<0?'Correction':bouton('Annuler',async()=>{if(!confirm('Ajouter une ligne de correction ?'))return;
+      const {error}=await db.from('lignes').insert({proprietaire_id:x.prop,periode:x.periode,total_cents:-x.total,paye:jour(),moyen:x.moyen});
+      if(error)return msg('Non enregistré : '+error.message);
+      await ecrire(db.from('lignes').update({annule:true}).eq('id',x.id))})]));
   const m=jour().slice(0,7),an=m.slice(0,4),somme=p=>eur(payes.filter(x=>x.paye.startsWith(p)).reduce((t,x)=>t+x.total,0));
-  $('#total').textContent='Encaissé ce mois-ci : '+somme(m)+'. Cette année : '+somme(an)+'.';
+  $('#total').textContent=connecte?'Encaissé ce mois-ci : '+somme(m)+'. Cette année : '+somme(an)+'.':'Connecte-toi pour voir tes recettes.';
 }
 const calcul=f=>Math.round(cents(f.base.value)*0.2)+cents(f.autres.value);
 $('#fc').oninput=()=>$('#apercu').textContent='À facturer : '+eur(calcul($('#fc')));
-$('#fp').onsubmit=e=>{e.preventDefault();const f=e.target;d.props.push({id:String(Date.now()),nom:f.nom.value.trim(),logements:f.logements.value.trim()});f.reset();sauver()};
-$('#fc').onsubmit=e=>{e.preventDefault();const f=e.target;d.lignes.push({prop:f.prop.value,periode:f.periode.value,total:calcul(f)});f.base.value='';f.autres.value='0';$('#apercu').textContent='';sauver()};
+$('#fp').onsubmit=async e=>{e.preventDefault();const f=e.target;if(await ecrire(db.from('proprietaires').insert({nom:f.nom.value.trim(),logements:f.logements.value.trim()})))f.reset()};
+$('#fc').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');b.disabled=true;
+  if(await ecrire(db.from('lignes').insert({proprietaire_id:f.prop.value,periode:f.periode.value,total_cents:calcul(f)}))){f.base.value='';f.autres.value='0';$('#apercu').textContent=''}b.disabled=false};
 function telecharger(n,t){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t]));a.download=n;a.click()}
-$('#csv').onclick=()=>{const q=v=>'"'+String(v).replace(/^[=+@]/,"'$&").replace(/"/g,'""')+'"';telecharger('livre-recettes.csv','\ufeff'+[['Date','Client','Période','Moyen','Montant']].concat(d.lignes.filter(x=>x.paye).map(x=>[x.paye,nom(x.prop),x.periode,x.moyen,(x.total/100).toFixed(2).replace('.',',')])).map(r=>r.map(q).join(';')).join('\n'))};
+$('#csv').onclick=()=>{const q=v=>'"'+String(v??'').replace(/^[=+@]/,"'$&").replace(/"/g,'""')+'"';telecharger('livre-recettes.csv','\ufeff'+[['Date','Client','Période','Moyen','Montant']].concat(d.lignes.filter(x=>x.paye).map(x=>[x.paye,nom(x.prop),x.periode,x.moyen,(x.total/100).toFixed(2).replace('.',',')])).map(r=>r.map(q).join(';')).join('\n'))};
 $('#save').onclick=()=>telecharger('jarvis-sauvegarde-'+jour()+'.json',JSON.stringify(d));
-$('#load').onchange=async e=>{try{const n=JSON.parse(await e.target.files[0].text());if(!Array.isArray(n.props)||!Array.isArray(n.lignes))throw 0;if(confirm('Remplacer les données actuelles ?')){d=n;sauver()}}catch(x){alert("Ce fichier n'est pas une sauvegarde Jarvis.")}e.target.value=''};
+function etat(session){
+  connecte=!!session;
+  $('#login').hidden=connecte;$('#donnees').hidden=!connecte;$('#sortir').hidden=!connecte;
+  if(connecte)charger();else{d={props:[],lignes:[]};afficher()}
+}
 $('#date').value=jour();
-afficher();
-
+if(db){
+  db.auth.onAuthStateChange((ev,s)=>{if(ev!=='TOKEN_REFRESHED')setTimeout(()=>etat(s),0)});
+  $('#login').onsubmit=async e=>{e.preventDefault();const f=e.target;msg('Connexion…');
+    const {error}=await db.auth.signInWithPassword({email:f.email.value.trim(),password:f.mdp.value});
+    f.mdp.value='';msg(error?'Connexion refusée : '+error.message:'')};
+  $('#sortir').onclick=()=>db.auth.signOut();
+  addEventListener('focus',()=>{if(connecte)charger()});
+}else{$('#login').onsubmit=e=>e.preventDefault();msg('Impossible de joindre la base. Vérifie ta connexion puis actualise.')}
 </script>
 <script>
 const NOMS={accueil:'l\u2019accueil',compta:'la comptabilité',agenda:'l\u2019agenda',prospects:'les prospects',reglages:'les réglages'};
@@ -224,14 +257,15 @@ const cv=$('#sphere'),g=cv.getContext('2d'),R=370;
 const pts=Array.from({length:4500},()=>{const z=Math.random()*2-1,a=Math.random()*6.283,r=Math.sqrt(1-z*z);return[r*Math.cos(a),z,r*Math.sin(a)]});
 const fils=Array.from({length:14},()=>({i:Math.random()*3.14,j:Math.random()*6.28,v:.3+Math.random()}));
 const calme=matchMedia('(prefers-reduced-motion:reduce)').matches;
-let angle=0,force=0;
-function proj(x,y,z){const c=Math.cos(angle),s=Math.sin(angle);return[400+(x*c+z*s)*R,400+y*R,z*c-x*s]}
+let angle=0,incl=0,vx=0,vy=0,force=0,prise=null,glisse=false;
+function proj(x,y,z){const c=Math.cos(angle),s=Math.sin(angle),x1=x*c+z*s,z1=z*c-x*s,ci=Math.cos(incl),si=Math.sin(incl);return[400+x1*R,400+(y*ci-z1*si)*R,y*si+z1*ci]}
 function dessine(t){
   requestAnimationFrame(dessine);
   if(!$('#accueil').classList.contains('actif'))return;
   const cl=$('#orbe').classList,parle=cl.contains('parle'),actif=parle||cl.contains('ecoute');
   force+=((actif?1:0)-force)*.05;
   if(!calme)angle+=.0015+force*.006;
+  if(!prise){angle+=vx;incl+=vy;vx*=.95;vy*=.95}
   g.clearRect(0,0,800,800);
   const h=g.createRadialGradient(400,400,0,400,400,R);h.addColorStop(0,prefs.c2+'33');h.addColorStop(1,prefs.c1+'0a');
   g.fillStyle=h;g.beginPath();g.arc(400,400,R,0,6.283);g.fill();
@@ -243,6 +277,24 @@ function dessine(t){
   g.shadowBlur=0;g.globalAlpha=1;
 }
 requestAnimationFrame(dessine);
+cv.style.touchAction='none';cv.style.cursor='grab';
+cv.addEventListener('pointerdown',e=>{prise={x:e.clientX,y:e.clientY,d:0};glisse=false;vx=vy=0;cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!prise)return;const dx=e.clientX-prise.x,dy=e.clientY-prise.y;prise.x=e.clientX;prise.y=e.clientY;prise.d+=Math.abs(dx)+Math.abs(dy);if(prise.d>8)glisse=true;angle+=dx*.008;incl-=dy*.008;vx=calme?0:dx*.008;vy=calme?0:-dy*.008;prise.t=e.timeStamp});
+const lache=e=>{if(prise&&e.timeStamp-(prise.t||0)>80)vx=vy=0;prise=null};
+cv.addEventListener('pointerup',lache);cv.addEventListener('pointercancel',lache);
+// Un glissement ne doit pas lancer le micro
+$('#orbe').addEventListener('click',e=>{if(glisse){e.stopImmediatePropagation();glisse=false}},true);
+const micro=$('#orbe').onclick;$('#orbe').onclick=null;$('#orbe').addEventListener('click',micro);
+
+// Particules en fond
+const fond=document.createElement('canvas'),f=fond.getContext('2d');
+fond.setAttribute('aria-hidden','true');fond.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none';
+document.body.prepend(fond);
+let grains=[];
+function taille(){fond.width=innerWidth;fond.height=innerHeight;grains=Array.from({length:Math.min(220,innerWidth*innerHeight/6000)},()=>({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:.4+Math.random()*1.4,vx:(Math.random()-.5)*.18,vy:-.04-Math.random()*.16,a:.15+Math.random()*.5}));peindre()}
+function peindre(){f.clearRect(0,0,fond.width,fond.height);grains.forEach((p,i)=>{f.globalAlpha=p.a;f.fillStyle=i%4?prefs.c1:prefs.c2;f.beginPath();f.arc(p.x,p.y,p.r,0,6.283);f.fill()})}
+function anime(){for(const p of grains){p.x=(p.x+p.vx+fond.width)%fond.width;p.y=(p.y+p.vy+fond.height)%fond.height}peindre();requestAnimationFrame(anime)}
+addEventListener('resize',taille);taille();if(!calme)anime();
 </script>
 </body>
 </html>
