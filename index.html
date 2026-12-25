@@ -6,22 +6,59 @@
 <title>Jarvis</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.png">
-<meta name="theme-color" content="#14526b">
+<meta name="theme-color" content="#0a1a3a">
 <style>
-:root{color-scheme:light dark;--bg:#f3f7f8;--fg:#102a35;--card:#fff;--acc:#14526b}
-@media(prefers-color-scheme:dark){:root{--bg:#0e1d24;--fg:#e8f1f3;--card:#182e37;--acc:#3b8fae}}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif}
-main{max-width:1000px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 16px 32px}
-section{background:var(--card);padding:16px;border-radius:8px;margin-bottom:16px}
+:root{--c1:#2f6bff;--c2:#8a4dff;--bg:#071230;--fg:#eaf0ff;--card:#0f1f4a}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--fg);font:16px system-ui,sans-serif;
+ background:radial-gradient(ellipse at 50% 30%,color-mix(in srgb,var(--c1) 35%,var(--bg)),var(--bg) 70%) fixed}
+.ecran{display:none;min-height:100vh;padding:calc(16px + env(safe-area-inset-top)) 16px 100px}
+.ecran.actif{display:block}
+#accueil.actif{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:24px}
+.orbe{width:min(52vw,240px);aspect-ratio:1;border-radius:50%;border:0;cursor:pointer;
+ background:radial-gradient(circle at 35% 30%,#fff8,transparent 40%),conic-gradient(from 0deg,var(--c1),var(--c2),var(--c1));
+ box-shadow:0 0 60px color-mix(in srgb,var(--c1) 70%,transparent),0 0 140px color-mix(in srgb,var(--c2) 50%,transparent);
+ animation:respire 4s ease-in-out infinite,tourne 14s linear infinite}
+.orbe.ecoute{animation:pulse .9s ease-in-out infinite,tourne 6s linear infinite}
+.orbe.parle{animation:pulse .5s ease-in-out infinite,tourne 3s linear infinite}
+@keyframes respire{50%{transform:scale(1.06)}}
+@keyframes pulse{50%{transform:scale(1.14)}}
+@keyframes tourne{to{filter:hue-rotate(360deg)}}
+#etat{min-height:1.5em;opacity:.85}#reponse{max-width:520px;min-height:3em}
+form.cmd{display:flex;gap:8px;width:min(92vw,520px)}
+.cmd input{flex:1}
+button,input,select{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--c1) 60%,transparent);background:#ffffff14;color:var(--fg)}
+button{background:linear-gradient(135deg,var(--c1),var(--c2));border:0;color:#fff;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #fff}
+#bmenu{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;font-size:24px;z-index:5}
+#menu{position:fixed;inset:0;background:#040b1fcc;backdrop-filter:blur(8px);display:none;z-index:4;align-items:center;justify-content:center}
+#menu.ouvert{display:flex}
+#menu div{display:grid;gap:12px;width:min(88vw,360px);animation:entre .25s ease-out}
+@keyframes entre{from{opacity:0;transform:translateY(20px)}}
+section{background:var(--card);padding:16px;border-radius:14px;margin:0 auto 16px;max-width:1000px}
+option{color:#000;background:#fff}
+h1,h2{margin:.2em 0}
 form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}label{display:grid;gap:4px}
-button,input,select{font:inherit;padding:8px;border-radius:6px;border:1px solid var(--acc);background:var(--card);color:var(--fg)}
-button{background:var(--acc);color:#fff;cursor:pointer}
-.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #8884}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #fff3}
+.retour{margin-bottom:12px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
-<main>
-<h1>Jarvis</h1>
+
+<div class="ecran actif" id="accueil">
+ <h1>Jarvis</h1>
+ <button class="orbe" id="orbe" aria-label="Parler à Jarvis"></button>
+ <div id="etat">Touche la sphère et parle.</div>
+ <div id="reponse" aria-live="polite"></div>
+ <form class="cmd" id="cmd"><input id="texte" aria-label="Écrire à Jarvis" placeholder="Ou écris ici, par exemple : ouvre la comptabilité"><button>Envoyer</button></form>
+</div>
+
+<div class="ecran" id="compta">
+ <button class="retour" data-va="accueil">Retour</button>
+ <h1>Comptabilité</h1>
+
+
 <section><h2>Ajouter un propriétaire</h2>
 <form id="fp"><label>Nom <input name="nom" required></label><label>Logements <input name="logements"></label><button>Ajouter</button></form>
 <p id="props"></p></section>
@@ -37,8 +74,28 @@ button{background:var(--acc);color:#fff;cursor:pointer}
 <section><h2>Livre des recettes</h2><p id="total"></p><div class="scroll"><table id="livre"></table></div>
 <p><button id="csv">Exporter le livre (CSV)</button></p></section>
 <section><h2>Sauvegarde</h2><p><button id="save">Télécharger une sauvegarde</button></p><label>Restaurer une sauvegarde <input type="file" id="load" accept=".json"></label></section>
-</main>
+
+</div>
+
+<div class="ecran" id="agenda"><button class="retour" data-va="accueil">Retour</button><section><h1>Agenda</h1><p>Ce module arrive bientôt.</p></section></div>
+<div class="ecran" id="prospects"><button class="retour" data-va="accueil">Retour</button><section><h1>Prospects</h1><p>Ce module arrive bientôt.</p></section></div>
+
+<div class="ecran" id="reglages"><button class="retour" data-va="accueil">Retour</button>
+ <section><h1>Réglages</h1>
+ <form><label>Couleur principale <input type="color" id="c1"></label>
+ <label>Couleur secondaire <input type="color" id="c2"></label>
+ <label>Voix de Jarvis <select id="voix"></select></label>
+ <label><span>Réponses à voix haute</span><input type="checkbox" id="parle"></label></form></section>
+</div>
+
+<button id="bmenu" aria-label="Menu" aria-expanded="false">☰</button>
+<nav id="menu" aria-label="Menu principal"><div>
+ <button data-va="accueil">Accueil</button><button data-va="compta">Comptabilité</button>
+ <button data-va="agenda">Agenda</button><button data-va="prospects">Prospects</button><button data-va="reglages">Réglages</button>
+</div></nav>
+
 <script>
+
 const CLE='jarvis-compta',$=s=>document.querySelector(s);
 let d={props:[],lignes:[]};
 try{d=JSON.parse(localStorage.getItem(CLE))||d}catch(e){}
@@ -73,8 +130,72 @@ $('#csv').onclick=()=>{const q=v=>'"'+String(v).replace(/^[=+@]/,"'$&").replace(
 $('#save').onclick=()=>telecharger('jarvis-sauvegarde-'+jour()+'.json',JSON.stringify(d));
 $('#load').onchange=async e=>{try{const n=JSON.parse(await e.target.files[0].text());if(!Array.isArray(n.props)||!Array.isArray(n.lignes))throw 0;if(confirm('Remplacer les données actuelles ?')){d=n;sauver()}}catch(x){alert("Ce fichier n'est pas une sauvegarde Jarvis.")}e.target.value=''};
 $('#date').value=jour();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 afficher();
+
+</script>
+<script>
+const NOMS={accueil:'l\u2019accueil',compta:'la comptabilité',agenda:'l\u2019agenda',prospects:'les prospects',reglages:'les réglages'};
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+let prefs={c1:'#2f6bff',c2:'#8a4dff',voix:'',parle:true};
+try{Object.assign(prefs,JSON.parse(localStorage.getItem('jarvis-prefs'))||{})}catch(e){}
+const sp=()=>{try{localStorage.setItem('jarvis-prefs',JSON.stringify(prefs))}catch(e){}};
+function couleurs(){document.documentElement.style.setProperty('--c1',prefs.c1);document.documentElement.style.setProperty('--c2',prefs.c2)}
+
+function aller(id){
+  document.querySelectorAll('.ecran').forEach(e=>e.classList.toggle('actif',e.id===id));
+  $('#menu').classList.remove('ouvert');$('#bmenu').setAttribute('aria-expanded','false');window.scrollTo(0,0);
+}
+$('#bmenu').onclick=()=>{const o=$('#menu').classList.toggle('ouvert');$('#bmenu').setAttribute('aria-expanded',o)};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-va]');if(b)aller(b.dataset.va)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#menu').classList.remove('ouvert')});
+
+// Voix : parler
+function dire(t){
+  $('#reponse').textContent=t;
+  if(!prefs.parle||!('speechSynthesis' in window))return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';
+  const v=speechSynthesis.getVoices().find(x=>x.name===prefs.voix);if(v)u.voice=v;
+  u.onstart=()=>$('#orbe').classList.add('parle');u.onend=u.onerror=()=>$('#orbe').classList.remove('parle');
+  speechSynthesis.speak(u);
+}
+
+// Comprendre une commande
+function commande(texte){
+  const t=norm(texte);
+  const cibles=[['compta',/compta|financ|recette|commission|proprietaire|argent/],['agenda',/agenda|rendez|planning|calendrier/],['prospects',/prospect|prospection/],['reglages',/reglage|parametre|couleur/],['accueil',/accueil|retour|ferme/]];
+  if(/ouvr|va |aller|affiche|montre|retour|ferme|lance|passe/.test(t)||cibles.some(c=>c[1].test(t))){
+    const c=cibles.find(c=>c[1].test(t));
+    if(c){aller(c[0]);dire(c[0]==='accueil'?'Retour à l\u2019accueil.':'J\u2019ouvre '+NOMS[c[0]]+'.');return}
+  }
+  if(/combien.*(mois|encaisse)|recettes? du mois/.test(t)){aller('compta');dire($('#total').textContent||'Pas encore de recette.');return}
+  dire('Je n\u2019ai pas compris. Essaie par exemple : ouvre la comptabilité, ou ouvre l\u2019agenda.');
+}
+$('#cmd').onsubmit=e=>{e.preventDefault();const v=$('#texte').value.trim();if(v){$('#texte').value='';commande(v)}};
+
+// Voix : écouter
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
+$('#orbe').onclick=()=>{
+  if(!SR){dire('La reconnaissance vocale n\u2019est pas disponible ici. Écris ta demande à la place.');return}
+  if(rec){rec.stop();return}
+  rec=new SR();rec.lang='fr-FR';rec.interimResults=false;
+  rec.onstart=()=>{$('#orbe').classList.add('ecoute');$('#etat').textContent='Je t\u2019écoute…'};
+  rec.onresult=e=>{const t=e.results[0][0].transcript;$('#etat').textContent='Tu as dit : '+t;commande(t)};
+  rec.onerror=e=>{$('#etat').textContent=e.error==='not-allowed'?'Autorise le micro dans le navigateur.':'Je n\u2019ai rien entendu.'};
+  rec.onend=()=>{$('#orbe').classList.remove('ecoute');rec=null};
+  rec.start();
+};
+
+// Réglages
+function listeVoix(){const s=$('#voix');const v=speechSynthesis.getVoices().filter(x=>x.lang.startsWith('fr'));s.replaceChildren(new Option('Par défaut',''),...v.map(x=>new Option(x.name,x.name)));s.value=prefs.voix}
+if('speechSynthesis' in window){speechSynthesis.onvoiceschanged=listeVoix;listeVoix()}
+$('#c1').value=prefs.c1;$('#c2').value=prefs.c2;$('#parle').checked=prefs.parle;
+$('#c1').oninput=e=>{prefs.c1=e.target.value;couleurs();sp()};
+$('#c2').oninput=e=>{prefs.c2=e.target.value;couleurs();sp()};
+$('#voix').onchange=e=>{prefs.voix=e.target.value;sp()};
+$('#parle').onchange=e=>{prefs.parle=e.target.checked;sp()};
+couleurs();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>
 </body>
 </html>
