@@ -90,7 +90,7 @@ body{background:radial-gradient(ellipse at 15% 0%,#141b2a80,transparent 55%) fix
 <div id="donnees" hidden>
 <section><h2>Ajouter un propriétaire</h2>
 <form id="fp"><label>Nom <input name="nom" required></label><label>Logements <input name="logements"></label><button>Ajouter</button></form>
-<p id="props"></p></section>
+<ul id="props" style="list-style:none;padding:0"></ul></section>
 <section><h2>Calculer une commission (20 %)</h2>
 <form id="fc"><label>Propriétaire <select name="prop" required></select></label>
 <label>Période <input type="month" name="periode" required></label>
@@ -146,7 +146,14 @@ function rang(t,cells,tag='td'){const tr=t.insertRow();cells.forEach(c=>{const x
 function bouton(txt,fn){const b=document.createElement('button');b.type='button';b.textContent=txt;b.onclick=async()=>{b.disabled=true;await fn();b.disabled=false};return b}
 const nom=id=>(d.props.find(p=>p.id===id)||{}).nom||'?';
 function afficher(){
-  $('#props').textContent=d.props.map(p=>p.nom+(p.logements?' ('+p.logements+')':'')).join(', ')||'Ajoute ton premier propriétaire.';
+  const lp=$('#props');lp.textContent='';
+  if(!d.props.length){const li=document.createElement('li');li.textContent='Ajoute ton premier propriétaire.';lp.append(li)}
+  d.props.forEach(p=>{const li=document.createElement('li');li.style.cssText='display:flex;gap:10px;align-items:center;margin:6px 0';
+    const s=document.createElement('span');s.style.flex='1';s.textContent=p.nom+(p.logements?' ('+p.logements+')':'');
+    li.append(s,bouton('Supprimer',async()=>{
+      if(d.lignes.some(x=>x.prop===p.id))return alert('Ce propriétaire a des lignes de comptabilité. Supprime d\'abord ses lignes en attente. Les lignes déjà encaissées doivent rester dans ton livre des recettes.');
+      if(confirm('Supprimer '+p.nom+' ?'))await ecrire(db.from('proprietaires').delete().eq('id',p.id))}));
+    lp.append(li)});
   const s=$('#fc').prop,v=s.value;s.replaceChildren(...d.props.map(p=>new Option(p.nom,p.id)));if(v)s.value=v;
   const a=$('#attente'),l=$('#livre');a.textContent='';l.textContent='';
   rang(a,['Propriétaire','Période','Montant','',''],'th');
