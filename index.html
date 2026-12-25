@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jarvis</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="theme-color" content="#14526b">
+<style>
+:root{color-scheme:light dark;--bg:#f3f7f8;--fg:#102a35;--card:#fff;--acc:#14526b}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1d24;--fg:#e8f1f3;--card:#182e37;--acc:#3b8fae}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 16px 32px}
+section{background:var(--card);padding:16px;border-radius:8px;margin-bottom:16px}
+form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}label{display:grid;gap:4px}
+button,input,select{font:inherit;padding:8px;border-radius:6px;border:1px solid var(--acc);background:var(--card);color:var(--fg)}
+button{background:var(--acc);color:#fff;cursor:pointer}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #8884}
+</style>
+</head>
+<body>
+<main>
+<h1>Jarvis</h1>
+<section><h2>Ajouter un propriétaire</h2>
+<form id="fp"><label>Nom <input name="nom" required></label><label>Logements <input name="logements"></label><button>Ajouter</button></form>
+<p id="props"></p></section>
+<section><h2>Calculer une commission (20 %)</h2>
+<form id="fc"><label>Propriétaire <select name="prop" required></select></label>
+<label>Période <input type="month" name="periode" required></label>
+<label>Touché par le propriétaire (€) <input type="number" name="base" min="0" step="0.01" required></label>
+<label>Autres prestations (€) <input type="number" name="autres" min="0" step="0.01" value="0"></label>
+<button>Enregistrer</button></form><p id="apercu"></p></section>
+<section><h2>En attente de paiement</h2>
+<p><label>Date d'encaissement <input type="date" id="date"></label> <label>Moyen <select id="moyen"><option>Virement</option><option>Carte</option><option>Espèces</option><option>Chèque</option><option>Airbnb</option></select></label></p>
+<div class="scroll"><table id="attente"></table></div></section>
+<section><h2>Livre des recettes</h2><p id="total"></p><div class="scroll"><table id="livre"></table></div>
+<p><button id="csv">Exporter le livre (CSV)</button></p></section>
+<section><h2>Sauvegarde</h2><p><button id="save">Télécharger une sauvegarde</button></p><label>Restaurer une sauvegarde <input type="file" id="load" accept=".json"></label></section>
+</main>
+<script>
+const CLE='jarvis-compta',$=s=>document.querySelector(s);
+let d={props:[],lignes:[]};
+try{d=JSON.parse(localStorage.getItem(CLE))||d}catch(e){}
+const eur=c=>(c/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
+const cents=v=>Math.round((Number(v)||0)*100);
+const jour=()=>new Date().toLocaleDateString('sv-SE');
+function sauver(){try{localStorage.setItem(CLE,JSON.stringify(d))}catch(e){$('#total').after('Enregistrement impossible : fais une sauvegarde.')}afficher()}
+function rang(t,cells,tag='td'){const tr=t.insertRow();cells.forEach(c=>{const x=document.createElement(tag);x.append(c);tr.append(x)});}
+function bouton(txt,fn){const b=document.createElement('button');b.type='button';b.textContent=txt;b.onclick=fn;return b}
+const nom=id=>(d.props.find(p=>p.id===id)||{}).nom||'?';
+function afficher(){
+  $('#props').textContent=d.props.map(p=>p.nom+(p.logements?' ('+p.logements+')':'')).join(', ')||'Ajoute ton premier propriétaire.';
+  const s=$('#fc').prop,v=s.value;s.replaceChildren(...d.props.map(p=>new Option(p.nom,p.id)));if(v)s.value=v;
+  const a=$('#attente'),l=$('#livre');a.textContent='';l.textContent='';
+  rang(a,['Propriétaire','Période','Montant','',''],'th');
+  d.lignes.filter(x=>!x.paye).forEach(x=>rang(a,[nom(x.prop),x.periode,eur(x.total),
+    bouton('Marquer payé',()=>{const j=$('#date').value;if(!j||j>jour())return alert("Choisis une date d'encaissement valide.");if(!confirm('Inscrire '+eur(x.total)+' au livre des recettes ?'))return;x.paye=j;x.moyen=$('#moyen').value;sauver()}),
+    bouton('Supprimer',()=>{if(confirm('Supprimer cette ligne ?')){d.lignes=d.lignes.filter(y=>y!==x);sauver()}})]));
+  rang(l,['Date','Client','Période','Moyen','Montant',''],'th');
+  const payes=d.lignes.filter(x=>x.paye).sort((a,b)=>a.paye.localeCompare(b.paye));
+  payes.forEach(x=>rang(l,[x.paye,nom(x.prop),x.periode,x.moyen,eur(x.total),
+    x.annule||x.total<0?(x.annule?'Annulée':'Correction'):bouton('Annuler',()=>{if(!confirm('Ajouter une ligne de correction ?'))return;x.annule=true;d.lignes.push({...x,total:-x.total,paye:jour(),annule:false});sauver()})]));
+  const m=jour().slice(0,7),an=m.slice(0,4),somme=p=>eur(payes.filter(x=>x.paye.startsWith(p)).reduce((t,x)=>t+x.total,0));
+  $('#total').textContent='Encaissé ce mois-ci : '+somme(m)+'. Cette année : '+somme(an)+'.';
+}
+const calcul=f=>Math.round(cents(f.base.value)*0.2)+cents(f.autres.value);
+$('#fc').oninput=()=>$('#apercu').textContent='À facturer : '+eur(calcul($('#fc')));
+$('#fp').onsubmit=e=>{e.preventDefault();const f=e.target;d.props.push({id:String(Date.now()),nom:f.nom.value.trim(),logements:f.logements.value.trim()});f.reset();sauver()};
+$('#fc').onsubmit=e=>{e.preventDefault();const f=e.target;d.lignes.push({prop:f.prop.value,periode:f.periode.value,total:calcul(f)});f.base.value='';f.autres.value='0';$('#apercu').textContent='';sauver()};
+function telecharger(n,t){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t]));a.download=n;a.click()}
+$('#csv').onclick=()=>{const q=v=>'"'+String(v).replace(/^[=+@]/,"'$&").replace(/"/g,'""')+'"';telecharger('livre-recettes.csv','\ufeff'+[['Date','Client','Période','Moyen','Montant']].concat(d.lignes.filter(x=>x.paye).map(x=>[x.paye,nom(x.prop),x.periode,x.moyen,(x.total/100).toFixed(2).replace('.',',')])).map(r=>r.map(q).join(';')).join('\n'))};
+$('#save').onclick=()=>telecharger('jarvis-sauvegarde-'+jour()+'.json',JSON.stringify(d));
+$('#load').onchange=async e=>{try{const n=JSON.parse(await e.target.files[0].text());if(!Array.isArray(n.props)||!Array.isArray(n.lignes))throw 0;if(confirm('Remplacer les données actuelles ?')){d=n;sauver()}}catch(x){alert("Ce fichier n'est pas une sauvegarde Jarvis.")}e.target.value=''};
+$('#date').value=jour();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+afficher();
+</script>
+</body>
+</html>
