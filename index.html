@@ -239,7 +239,7 @@ async function discuter(texte){
   histo.push({role:'user',content:texte});if(histo.length>20)histo.splice(0,histo.length-20);
   $('#etat').textContent='Je réfléchis…';$('#orbe').classList.add('ecoute');
   try{
-    const {data,error}=await db.functions.invoke('jarvis-chat',{body:{messages:histo}});
+    const {data,error}=await db.functions.invoke('jarvis',{body:{messages:histo}});
     if(error||!data||!data.reponse)throw new Error(error?error.message:(data&&data.error)||'réponse vide');
     histo.push({role:'assistant',content:data.reponse});
     $('#etat').textContent='';dire(data.reponse);
