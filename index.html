@@ -82,6 +82,11 @@ button:not(.orbe):active{transform:scale(.96)}
 @keyframes monte{from{opacity:0;transform:translateY(24px)}}
 @keyframes zoom{from{opacity:0;transform:scale(.6)}}
 @keyframes voile{from{opacity:0}}
+#apercuf{position:fixed;inset:0;z-index:20;overflow:auto;background:#fff;color:#111;padding:24px;display:none}
+#apercuf.ouvert{display:block}
+#apercuf .page{max-width:700px;margin:auto;white-space:pre-wrap;line-height:1.5}
+#apercuf button{background:#222;color:#fff;margin-right:8px}
+@media print{html,body{background:#fff!important}body>*:not(#apercuf){display:none!important}#apercuf{position:static;padding:0}#apercuf .actions{display:none}}
 </style>
 <script src="https://accounts.google.com/gsi/client" async></script>
 </head>
@@ -121,6 +126,14 @@ button:not(.orbe):active{transform:scale(.96)}
 <p><button id="csv">Exporter le livre (CSV)</button></p></section>
 <section><h2>Sauvegarde</h2><p><button id="save">Télécharger une sauvegarde</button></p></section>
 
+<section><h2>Factures</h2><p id="fmsg" role="status"></p>
+<details><summary>Mes informations (à remplir une fois)</summary><form id="fvendeur"><label>Prénom et nom <input name="nom" required></label><label>Nom commercial <input name="commercial" ></label><label>Adresse complète <input name="adresse" required></label><label>SIRET <input name="siret" required pattern="[0-9 ]{14,17}"></label><label>E-mail de contact <input name="email" type="email"></label><label>Moyen de paiement (ex. IBAN) <input name="paiement" ></label><label>Médiateur de la consommation (clients particuliers) <input name="mediateur" ></label><button>Enregistrer</button></form></details>
+<h3>Nouvelle facture</h3>
+<form id="ffac"><label>Commission à facturer <select name="ligne" required></select></label>
+<label>Adresse du propriétaire <input name="adresse" required></label><label>Désignation <input name="designation" required value="Prestations de conciergerie (commission et services)"></label><label>Date limite de paiement <input name="echeance" type="date" required></label>
+<label><span>Le propriétaire est une entreprise</span><input type="checkbox" name="pro"></label><label>Son SIREN (si entreprise) <input name="siren" ></label>
+<button type="button" id="fapercu">Aperçu brouillon</button><button>Créer la facture définitive</button></form>
+<ul id="flist" style="list-style:none;padding:0"></ul></section>
 </div>
 </div>
 
@@ -514,6 +527,71 @@ $('#fag').onsubmit=e=>{e.preventDefault();const f=e.target,debut=new Date(f.debu
   avecJeton(async()=>{const btn=f.querySelector('button');btn.disabled=true;
     try{await api('calendars/primary/events',{method:'POST',body:JSON.stringify({summary:titre,start:{dateTime:debut.toISOString()},end:{dateTime:new Date(+debut+duree*60000).toISOString()}})});f.reset();await voir();am('Rendez-vous ajouté.')}
     catch(x){am('Non enregistré : '+x.message)}finally{btn.disabled=false}})};
+})();
+</script>
+<div id="apercuf" role="dialog" aria-label="Facture"><div class="page"><p class="actions"><button type="button" id="fimprimer">Imprimer ou enregistrer en PDF</button><button type="button" id="ffermer">Fermer</button></p><div id="fcorps"></div></div></div>
+<script>
+(()=>{
+let factures=[],vendeur={};
+const fm=t=>$('#fmsg').textContent=t;
+const dfr=s=>s?s.split('-').reverse().join('/'):'';
+function montrer(f){
+  const v=f.vendeur,c=f.client,nom=/\bEI\b/.test(v.nom)?v.nom:v.nom+' EI';
+  $('#fcorps').textContent=[
+    f.numero?'FACTURE n° '+f.numero:'BROUILLON (ne pas envoyer)','Date d\u2019émission : '+dfr(f.emise),'',
+    nom+(v.commercial?' · '+v.commercial:''),v.adresse,'SIRET : '+v.siret,v.email||'','',
+    'Client : '+c.nom,c.adresse,c.siren?'SIREN : '+c.siren:'','',
+    'Prestation : '+f.designation,'Période de la prestation : '+f.periode.split('-').reverse().join('/'),'Nature de l\u2019opération : prestation de services',
+    'Quantité : 1     Prix unitaire HT : '+eur(f.total),'',
+    'Total HT : '+eur(f.total),'Total à payer : '+eur(f.total),
+    'TVA non applicable, art. L. 223 et s. du code des impositions sur les biens et services (CIBS)','',
+    'À régler au plus tard le '+dfr(f.echeance)+(v.paiement?' · '+v.paiement:''),'Escompte pour paiement anticipé : néant',
+    'Pénalités de retard : trois fois le taux d\u2019intérêt légal.',
+    c.pro?'Indemnité forfaitaire pour frais de recouvrement : 40 €.':(v.mediateur?'Médiateur de la consommation : '+v.mediateur:'')
+  ].join('\n').replace(/\n{3,}/g,'\n\n');
+  $('#apercuf').classList.add('ouvert');
+}
+$('#ffermer').onclick=()=>$('#apercuf').classList.remove('ouvert');
+$('#fimprimer').onclick=()=>print();
+function choix(){
+  const s=$('#ffac').ligne,v=s.value,deja=new Set(factures.map(f=>f.ligne_id));
+  s.replaceChildren(...d.lignes.filter(x=>x.total>0&&!x.annule&&!deja.has(x.id)).map(x=>new Option(nom(x.prop)+' · '+x.periode+' · '+eur(x.total),x.id)));
+  if([...s.options].some(o=>o.value===v))s.value=v;
+}
+function lister(){
+  const ul=$('#flist');ul.textContent='';
+  factures.forEach(f=>{const li=document.createElement('li');li.style.cssText='display:flex;gap:10px;align-items:center;margin:6px 0';
+    const s=document.createElement('span');s.style.flex='1';s.textContent=f.numero+' · '+f.contenu.client.nom+' · '+eur(f.contenu.total);
+    li.append(s,bouton('Voir',async()=>montrer({...f.contenu,numero:f.numero})));ul.append(li)});
+  choix();
+}
+async function lire(){
+  if(!connecte){factures=[];vendeur={};$('#fvendeur').reset();$('#apercuf').classList.remove('ouvert');lister();return}
+  const [{data:{session}},r]=await Promise.all([db.auth.getSession(),db.from('factures').select('*').order('created_at',{ascending:false})]);
+  vendeur=(session&&session.user&&session.user.user_metadata&&session.user.user_metadata.vendeur)||{};
+  for(const k in vendeur)if($('#fvendeur')[k]!==undefined)$('#fvendeur').elements[k].value=vendeur[k];
+  if(r.error){fm('Erreur : '+r.error.message);return}
+  factures=r.data;fm('');lister();
+}
+function brouillon(){
+  const f=$('#ffac').elements,l=d.lignes.find(x=>x.id===f.ligne.value);
+  if(!vendeur.siret){fm('Remplis et enregistre d\u2019abord « Mes informations ».');return null}
+  if(!l){fm('Aucune commission à facturer.');return null}
+  if(!$('#ffac').reportValidity())return null;
+  return{ligne_id:l.id,contenu:{vendeur,client:{nom:nom(l.prop),adresse:f.adresse.value.trim(),pro:f.pro.checked,siren:f.pro.checked?f.siren.value.trim():''},designation:f.designation.value.trim(),periode:l.periode,total:l.total,emise:jour(),echeance:f.echeance.value}};
+}
+$('#fvendeur').onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));
+  const {error}=await db.auth.updateUser({data:{vendeur:v}});if(error)return fm('Non enregistré : '+error.message);vendeur=v;fm('Informations enregistrées.')};
+$('#fapercu').onclick=()=>{const b=brouillon();if(b)montrer(b.contenu)};
+$('#ffac').onsubmit=async e=>{e.preventDefault();const b=brouillon();if(!b)return;
+  if(!confirm('Créer la facture définitive de '+eur(b.contenu.total)+' ? Elle ne pourra plus être modifiée ni supprimée.'))return;
+  const btn=e.submitter;if(btn)btn.disabled=true;
+  const {data,error}=await db.from('factures').insert(b).select().single();
+  if(btn)btn.disabled=false;
+  if(error)return fm('Non enregistrée : '+error.message);
+  await lire();montrer({...data.contenu,numero:data.numero})};
+new MutationObserver(choix).observe($('#livre'),{childList:true});
+if(db)db.auth.onAuthStateChange(ev=>{if(ev!=='TOKEN_REFRESHED'&&ev!=='USER_UPDATED')setTimeout(()=>lire(),50)});
 })();
 </script>
 </body>
