@@ -254,6 +254,15 @@ $('#bmenu').onclick=()=>{const o=$('#menu').classList.toggle('ouvert');$('#bmenu
 document.addEventListener('click',e=>{const b=e.target.closest('[data-va]');if(b)aller(b.dataset.va)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#menu').classList.remove('ouvert')});
 
+// iPhone : la voix doit être débloquée par un premier geste de l'utilisateur
+let voixDebloquee=false;
+function debloquer(){
+  if(voixDebloquee||!('speechSynthesis' in window))return;
+  const u=new SpeechSynthesisUtterance(' ');u.volume=0;u.lang='fr-FR';
+  speechSynthesis.speak(u);speechSynthesis.resume();voixDebloquee=true;
+}
+['touchend','click','keydown'].forEach(ev=>document.addEventListener(ev,debloquer,true));
+
 // Voix : parler
 function dire(t){
   $('#reponse').textContent=t;
@@ -262,12 +271,24 @@ function dire(t){
   const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';
   const v=speechSynthesis.getVoices().find(x=>x.name===prefs.voix);if(v)u.voice=v;
   u.onstart=()=>$('#orbe').classList.add('parle');u.onend=u.onerror=()=>$('#orbe').classList.remove('parle');
-  speechSynthesis.speak(u);
+  speechSynthesis.speak(u);speechSynthesis.resume();
+}
+
+// Raccourcis iPhone : « lance Spotify » exécute le raccourci du même nom
+function raccourci(texte){
+  const m=texte.match(/^\s*(?:jarvis[\s,]+)?(?:lance|démarre|ouvre)(?:[\s-]+moi)?\s+(?:(?:l['’]\s*)?(?:application|appli)\s+|le raccourci\s+)?(.+?)[\s.!?]*$/i);
+  if(!m||/compta|financ|recette|commission|propri[ée]taire|agenda|rendez|planning|calendrier|prospect|r[ée]glage|param[èe]tre|accueil|menu/i.test(m[1]))return false;
+  if(!/iphone|ipad/i.test(navigator.userAgent)){dire('Je ne peux lancer des applications que sur ton iPhone pour le moment.');return true}
+  const nomR=m[1].charAt(0).toUpperCase()+m[1].slice(1),url='shortcuts://run-shortcut?name='+encodeURIComponent(nomR);
+  dire('Je lance '+nomR+'.');
+  const l=document.createElement('a');l.href=url;l.textContent=' Toucher ici si rien ne s\u2019ouvre';l.style.color='inherit';$('#reponse').append(l);
+  location.href=url;return true;
 }
 
 // Comprendre une commande
 function commande(texte){
   if(typeof onde==='function')onde();
+  if(raccourci(texte))return;
   const t=norm(texte);
   const cibles=[['compta',/compta|financ|recette|commission|proprietaire|argent/],['agenda',/agenda|rendez|planning|calendrier/],['prospects',/prospect|prospection/],['reglages',/reglage|parametre|couleur/],['accueil',/accueil|retour|ferme/]];
   if(/ouvr|va |aller|affiche|montre|retour|ferme|lance|passe/.test(t)||cibles.some(c=>c[1].test(t))){
