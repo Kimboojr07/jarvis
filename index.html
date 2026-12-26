@@ -94,7 +94,7 @@ button:not(.orbe):active{transform:scale(.96)}
 
 <div class="ecran actif" id="accueil">
  <h1>Jarvis</h1>
- <div id="horloge"><i>JARVIS</i><b id="heure"></b><span id="ladate"></span></div>
+ <div id="horloge"><i>JARVIS</i><b id="heure"></b><span id="ladate"></span><span style="display:block">VERSION 15</span></div>
  <button class="orbe" id="orbe" aria-label="Parler à Jarvis"><canvas id="sphere" width="800" height="800"></canvas></button>
  <div id="etat">Touche la sphère et parle.</div>
  <div id="reponse" aria-live="polite"></div>
@@ -289,6 +289,7 @@ function raccourci(texte){
 function commande(texte){
   if(typeof onde==='function')onde();
   if(window.retirerProspect&&retirerProspect(texte))return;
+  if(window.resumeMatin&&resumeMatin(texte))return;
   if(raccourci(texte))return;
   const t=norm(texte);
   const cibles=[['compta',/compta|financ|recette|commission|proprietaire|argent/],['agenda',/agenda|rendez|planning|calendrier/],['prospects',/prospect|prospection/],['reglages',/reglage|parametre|couleur/],['accueil',/accueil|retour|ferme/]];
@@ -445,6 +446,31 @@ $('#pcopier').onclick=async()=>{try{await navigator.clipboard.writeText($('#ptex
 $('#fpr').onsubmit=async e=>{e.preventDefault();if(!db||!connecte)return pm('Connecte-toi d\u2019abord dans la comptabilité.');
   const f=e.target,v=Object.fromEntries(new FormData(f)),btn=f.querySelector('button');btn.disabled=true;
   if(await faire(db.from('prospects').insert(v)))f.reset();btn.disabled=false};
+// Résumé du matin, à la demande
+let veutResume=false;
+async function resumer(nouveaux,rates){
+  veutResume=false;await lire();
+  const n=(k,mot)=>k+' '+mot+(k>1?'s':'');
+  const dues=liste.filter(p=>p.relance&&p.relance<=jour()&&!['signe','refus'].includes(p.statut));
+  const site=nouveaux.filter(a=>a.source==='Mon site'),annonces=nouveaux.filter(a=>a.source!=='Mon site');
+  const bouts=[];
+  if(site.length)bouts.push(n(site.length,'demande')+' depuis ton site : '+site.map(a=>a.nom).join(', ')+'.');
+  if(annonces.length)bouts.push(n(annonces.length,'nouvelle')+' annonce'+(annonces.length>1?'s':'')+' : '+annonces.slice(0,3).map(a=>a.nom+(a.ville?' à '+a.ville:'')).join(', ')+(annonces.length>3?', et d\u2019autres':'')+'.');
+  if(!nouveaux.length)bouts.push('Rien de nouveau dans tes alertes et demandes depuis la dernière lecture.');
+  bouts.push(dues.length?'À relancer : '+dues.map(p=>p.nom).join(', ')+'.':'Aucune relance à faire.');
+  if(rates)bouts.push('Certains mails n\u2019ont pas pu être lus.');
+  aller('accueil');dire(bouts.join(' '));
+}
+window.resumeMatin=texte=>{
+  if(!/(r[ée]sum[ée].*(matin|jour|mails?))|((quels?|mes|les)\s.*\b(e-?mails?|mails?|alertes)\b)|quoi de neuf/i.test(texte.normalize('NFC'))&&!/resume.*(matin|jour|mail)/.test(norm(texte)))return false;
+  if(!db||!connecte){dire('Connecte-toi d\u2019abord dans la comptabilité.');return true}
+  veutResume=true;
+  if(jetonG&&Date.now()<finG){dire('Je regarde tes mails.');importer();return true}
+  dire('Touche le bouton pour que je lise tes mails.');
+  const b=document.createElement('button');b.type='button';b.textContent='Lire mes mails';b.onclick=()=>{b.remove();veutResume=true;$('#pimport').click()};
+  $('#reponse').append(document.createElement('br'),b);return true;
+};
+
 // Import des alertes Gmail
 let jetonG=null,clientG=null,finG=0;
 async function gmail(chemin){
@@ -479,14 +505,14 @@ async function extraire(c){
 }
 const cle=a=>(a.nom+'|'+(a.ville||'')).toLowerCase().trim();
 async function importer(){
-  const btn=$('#pimport');btn.disabled=true;let ajout=0,rates=0;
+  const btn=$('#pimport');btn.disabled=true;let ajout=0,rates=0;const nouveaux=[];
   try{
     pm('Je cherche tes alertes…');
     let vus=[];try{vus=JSON.parse(localStorage.getItem('jarvis-mails'))||[]}catch(e){}
     const q=encodeURIComponent('from:(leboncoin.fr OR pap.fr OR web3forms.com) newer_than:7d');
     const res=await gmail('messages?maxResults=20&q='+q);
     const neufs=(res.messages||[]).filter(m=>!vus.includes(m.id)).slice(0,10);
-    if(!neufs.length){pm('Aucune nouvelle alerte ni demande du site.');return}
+    if(!neufs.length){pm('Aucune nouvelle alerte ni demande du site.');if(veutResume)await resumer([],0);return}
     await lire();const connus=new Set(liste.map(cle));
     for(let i=0;i<neufs.length;i++){
       pm('Lecture de l\u2019alerte '+(i+1)+' sur '+neufs.length+'…');
@@ -497,13 +523,13 @@ async function importer(){
         for(const a of await (site?demandeSite:extraire)(contenu(msg))){
           if(connus.has(cle(a)))continue;
           const {error}=await db.from('prospects').insert(site?a:{...a,source:/pap\.fr/i.test(de)?'PAP':'Leboncoin'});
-          if(error)throw error;connus.add(cle(a));ajout++;
+          if(error)throw error;connus.add(cle(a));ajout++;nouveaux.push(a);
         }
         vus.push(neufs[i].id);try{localStorage.setItem('jarvis-mails',JSON.stringify(vus.slice(-200)))}catch(e){}
       }catch(e){rates++}
     }
-    await lire();pm(ajout+' prospect(s) ajouté(s).'+(rates?' '+rates+' e-mail(s) non lu(s), tu peux réessayer.':''));
-  }catch(e){pm('Import impossible : '+e.message)}
+    await lire();pm(ajout+' prospect(s) ajouté(s).'+(rates?' '+rates+' e-mail(s) non lu(s), tu peux réessayer.':''));if(veutResume)await resumer(nouveaux,rates);
+  }catch(e){pm('Import impossible : '+e.message);if(veutResume){veutResume=false;dire('Je n\u2019ai pas pu lire tes mails.')}}
   finally{btn.disabled=false}
 }
 $('#pimport').onclick=()=>{
