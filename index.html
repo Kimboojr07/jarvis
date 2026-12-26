@@ -124,7 +124,10 @@ button:not(.orbe):active{transform:scale(.96)}
 </div>
 </div>
 
-<div class="ecran" id="agenda"><button class="retour" data-va="accueil">Retour</button><section><h1>Agenda</h1><p>Ce module arrive bientôt.</p></section></div>
+<div class="ecran" id="agenda"><button class="retour" data-va="accueil">Retour</button><h1>Agenda</h1><p id="amsg" role="status"></p>
+ <section><button type="button" id="alier">Afficher mon agenda Google</button></section>
+ <section><h2>Les 14 prochains jours</h2><ul id="aliste" style="list-style:none;padding:0"></ul></section>
+ <section><h2>Ajouter un rendez-vous</h2><form id="fag"><label>Titre <input name="titre" required></label><label>Début <input type="datetime-local" name="debut" required></label><label>Durée (minutes) <input type="number" name="duree" value="60" min="5" max="1440" required></label><button>Ajouter</button></form></section></div>
 <div class="ecran" id="prospects"><button class="retour" data-va="accueil">Retour</button>
  <h1>Prospects</h1>
  <p id="pmsg" role="status"></p>
@@ -147,7 +150,7 @@ button:not(.orbe):active{transform:scale(.96)}
 </div>
 
 <button id="bmenu" aria-label="Menu" aria-expanded="false">☰</button>
-<nav id="menu" aria-label="Menu principal"><div><button data-va="accueil">Accueil<small>À l’écoute</small></button><button data-va="compta">Comptabilité<small>Commissions et livre des recettes</small></button><button data-va="agenda">Agenda<small>Bientôt disponible</small></button><button data-va="prospects">Prospects<small>Suivi et relances</small></button><button data-va="reglages">Réglages<small>Couleurs et voix</small></button></div></nav>
+<nav id="menu" aria-label="Menu principal"><div><button data-va="accueil">Accueil<small>À l’écoute</small></button><button data-va="compta">Comptabilité<small>Commissions et livre des recettes</small></button><button data-va="agenda">Agenda<small>Ton agenda Google</small></button><button data-va="prospects">Prospects<small>Suivi et relances</small></button><button data-va="reglages">Réglages<small>Couleurs et voix</small></button></div></nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -469,6 +472,48 @@ $('#pimport').onclick=()=>{
   clientG.requestAccessToken();
 };
 if(db)db.auth.onAuthStateChange(ev=>{if(ev!=='TOKEN_REFRESHED')setTimeout(lire,0)});else lire();
+})();
+</script>
+<script>
+(()=>{
+const SCOPES=['https://www.googleapis.com/auth/calendar.events','https://www.googleapis.com/auth/calendar.calendarlist.readonly'];
+let jeton=null,fin=0,client=null,apres=null;
+const am=t=>$('#amsg').textContent=t;
+function avecJeton(fn){
+  if(jeton&&Date.now()<fin)return fn();
+  if(!window.google||!google.accounts)return am('Google n\u2019est pas encore chargé, réessaie dans un instant.');
+  apres=fn;
+  client=client||google.accounts.oauth2.initTokenClient({client_id:'500659440380-kmfja82850192paa2d1p2qrisar4fin9.apps.googleusercontent.com',scope:SCOPES.join(' '),
+    callback:r=>{if(r.error||!google.accounts.oauth2.hasGrantedAllScopes(r,...SCOPES))return am('Autorisation refusée : coche les deux cases de l\u2019agenda.');jeton=r.access_token;fin=Date.now()+(r.expires_in-60)*1000;apres()},
+    error_callback:()=>am('La fenêtre Google a été fermée ou bloquée.')});
+  client.requestAccessToken();
+}
+async function api(chemin,options={}){
+  const r=await fetch('https://www.googleapis.com/calendar/v3/'+chemin,{...options,headers:{Authorization:'Bearer '+jeton,'Content-Type':'application/json'}});
+  if(!r.ok){if(r.status===401)jeton=null;throw new Error('Google Agenda a répondu '+r.status)}
+  return r.json();
+}
+async function voir(){
+  am('Chargement…');
+  try{
+    const d=new Date();d.setHours(0,0,0,0);const f=new Date(d);f.setDate(f.getDate()+14);
+    const cals=((await api('users/me/calendarList')).items||[]).filter(c=>c.selected||c.primary);
+    const p=new URLSearchParams({singleEvents:'true',orderBy:'startTime',timeMin:d.toISOString(),timeMax:f.toISOString(),maxResults:'100'});
+    const res=await Promise.allSettled(cals.map(c=>api('calendars/'+encodeURIComponent(c.id)+'/events?'+p).then(x=>(x.items||[]).map(e=>({...e,cal:c.primary?'':c.summary})))));
+    const quand=e=>new Date(e.start.dateTime||e.start.date+'T00:00');
+    const evs=res.flatMap(x=>x.status==='fulfilled'?x.value:[]).sort((a,b)=>quand(a)-quand(b));
+    const ul=$('#aliste');ul.textContent='';
+    for(const e of evs){const li=document.createElement('li');li.style.cssText='padding:8px 0;border-bottom:1px solid #fff2';
+      li.textContent=quand(e).toLocaleString('fr-FR',{weekday:'short',day:'numeric',month:'short',...(e.start.dateTime?{hour:'2-digit',minute:'2-digit'}:{})})+' · '+(e.summary||'(sans titre)')+(e.cal?' · '+e.cal:'');ul.append(li)}
+    if(!evs.length)ul.append(Object.assign(document.createElement('li'),{textContent:'Rien de prévu.'}));
+    am(res.some(x=>x.status==='rejected')?'Certains agendas n\u2019ont pas pu être lus.':'');
+  }catch(e){am(e.message)}
+}
+$('#alier').onclick=()=>avecJeton(voir);
+$('#fag').onsubmit=e=>{e.preventDefault();const f=e.target,debut=new Date(f.debut.value),titre=f.titre.value.trim(),duree=Number(f.duree.value);
+  avecJeton(async()=>{const btn=f.querySelector('button');btn.disabled=true;
+    try{await api('calendars/primary/events',{method:'POST',body:JSON.stringify({summary:titre,start:{dateTime:debut.toISOString()},end:{dateTime:new Date(+debut+duree*60000).toISOString()}})});f.reset();await voir();am('Rendez-vous ajouté.')}
+    catch(x){am('Non enregistré : '+x.message)}finally{btn.disabled=false}})};
 })();
 </script>
 </body>
