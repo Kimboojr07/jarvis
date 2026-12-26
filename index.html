@@ -66,6 +66,22 @@ button:hover{border-color:var(--c2)}
 @media(max-width:480px){#menu button{font-size:1.15rem;padding:14px;min-height:110px}}
 html{background:#090b10}
 body{background:radial-gradient(ellipse at 15% 0%,#141b2a80,transparent 55%) fixed}
+@media(prefers-reduced-motion:no-preference){
+.ecran.actif>*{animation:monte .5s cubic-bezier(.2,.8,.2,1) backwards}
+.ecran.actif>:nth-child(2){animation-delay:.07s}.ecran.actif>:nth-child(3){animation-delay:.14s}.ecran.actif>:nth-child(4){animation-delay:.21s}.ecran.actif>:nth-child(n+5){animation-delay:.28s}
+#accueil.actif>.orbe{animation:zoom .8s cubic-bezier(.2,.8,.2,1) backwards}
+#menu.ouvert{animation:voile .25s}
+#menu.ouvert button{animation:monte .45s cubic-bezier(.2,.8,.2,1) backwards}
+#menu button:nth-child(2){animation-delay:.05s}#menu button:nth-child(3){animation-delay:.1s}#menu button:nth-child(4){animation-delay:.15s}#menu button:nth-child(5){animation-delay:.2s}
+button{transition:transform .2s,border-color .2s,box-shadow .2s}
+button:not(.orbe):hover{transform:translateY(-2px);box-shadow:0 0 22px color-mix(in srgb,var(--c1) 40%,transparent)}
+button:not(.orbe):active{transform:scale(.96)}
+#bmenu[aria-expanded=true]{transform:rotate(90deg)}
+#reponse:not(:empty){animation:voile .6s}
+}
+@keyframes monte{from{opacity:0;transform:translateY(24px)}}
+@keyframes zoom{from{opacity:0;transform:scale(.6)}}
+@keyframes voile{from{opacity:0}}
 </style>
 </head>
 <body>
@@ -202,6 +218,7 @@ const sp=()=>{try{localStorage.setItem('jarvis-prefs',JSON.stringify(prefs))}cat
 function couleurs(){document.documentElement.style.setProperty('--c1',prefs.c1);document.documentElement.style.setProperty('--c2',prefs.c2)}
 
 function aller(id){
+  if(typeof onde==='function')onde();
   document.querySelectorAll('.ecran').forEach(e=>e.classList.toggle('actif',e.id===id));
   $('#menu').classList.remove('ouvert');$('#bmenu').setAttribute('aria-expanded','false');window.scrollTo(0,0);
 }
@@ -222,6 +239,7 @@ function dire(t){
 
 // Comprendre une commande
 function commande(texte){
+  if(typeof onde==='function')onde();
   const t=norm(texte);
   const cibles=[['compta',/compta|financ|recette|commission|proprietaire|argent/],['agenda',/agenda|rendez|planning|calendrier/],['prospects',/prospect|prospection/],['reglages',/reglage|parametre|couleur/],['accueil',/accueil|retour|ferme/]];
   if(/ouvr|va |aller|affiche|montre|retour|ferme|lance|passe/.test(t)||cibles.some(c=>c[1].test(t))){
@@ -315,7 +333,25 @@ document.body.prepend(fond);
 let grains=[];
 function taille(){fond.width=innerWidth;fond.height=innerHeight;grains=Array.from({length:Math.min(220,innerWidth*innerHeight/6000)},()=>({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:.4+Math.random()*1.4,vx:(Math.random()-.5)*.18,vy:-.04-Math.random()*.16,a:.15+Math.random()*.5}));peindre()}
 function peindre(){f.clearRect(0,0,fond.width,fond.height);grains.forEach((p,i)=>{f.globalAlpha=p.a;f.fillStyle=i%4?prefs.c1:prefs.c2;f.beginPath();f.arc(p.x,p.y,p.r,0,6.283);f.fill()})}
-function anime(){for(const p of grains){p.x=(p.x+p.vx+fond.width)%fond.width;p.y=(p.y+p.vy+fond.height)%fond.height}peindre();requestAnimationFrame(anime)}
+let souris=null,elan=1;const ondes=[];
+addEventListener('pointermove',e=>souris={x:e.clientX,y:e.clientY});
+addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')souris=null});
+addEventListener('pointercancel',()=>souris=null);
+document.documentElement.addEventListener('pointerleave',()=>souris=null);
+addEventListener('pointerdown',e=>{if(!calme)ondes.push({x:e.clientX,y:e.clientY,r:0})});
+function onde(){if(!calme)ondes.push({x:innerWidth/2,y:innerHeight/2,r:0})}
+function anime(){
+  const cl=$('#orbe').classList;elan+=((cl.contains('parle')?7:cl.contains('ecoute')?4:1)-elan)*.05;
+  for(const p of grains){
+    p.ex=(p.ex||0)*.92;p.ey=(p.ey||0)*.92;
+    if(souris){const dx=p.x-souris.x,dy=p.y-souris.y,d=Math.hypot(dx,dy);if(d<130&&d>1){const k=(130-d)/130*.8;p.ex+=dx/d*k;p.ey+=dy/d*k}}
+    for(const o of ondes){const dx=p.x-o.x,dy=p.y-o.y,d=Math.hypot(dx,dy);if(Math.abs(d-o.r)<18&&d>1){p.ex+=dx/d*.9;p.ey+=dy/d*.9}}
+    p.x=(p.x+p.vx*elan+p.ex+fond.width)%fond.width;p.y=(p.y+p.vy*elan+p.ey+fond.height)%fond.height;
+  }
+  peindre();
+  for(let i=ondes.length-1;i>=0;i--){const o=ondes[i];o.r+=9;const a=1-o.r/600;if(a<=0){ondes.splice(i,1);continue}f.globalAlpha=a*.5;f.strokeStyle=prefs.c1;f.lineWidth=2;f.beginPath();f.arc(o.x,o.y,o.r,0,6.283);f.stroke()}
+  requestAnimationFrame(anime);
+}
 addEventListener('resize',taille);taille();if(!calme)anime();
 </script>
 </body>
