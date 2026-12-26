@@ -288,6 +288,7 @@ function raccourci(texte){
 // Comprendre une commande
 function commande(texte){
   if(typeof onde==='function')onde();
+  if(window.retirerProspect&&retirerProspect(texte))return;
   if(raccourci(texte))return;
   const t=norm(texte);
   const cibles=[['compta',/compta|financ|recette|commission|proprietaire|argent/],['agenda',/agenda|rendez|planning|calendrier/],['prospects',/prospect|prospection/],['reglages',/reglage|parametre|couleur/],['accueil',/accueil|retour|ferme/]];
@@ -515,6 +516,34 @@ $('#pimport').onclick=()=>{
   clientG.requestAccessToken();
 };
 if(db)db.auth.onAuthStateChange(ev=>{if(ev!=='TOKEN_REFRESHED')setTimeout(lire,0)});else lire();
+
+// « retire le prospect Dupont », puis « oui » pour confirmer
+let attente=null;
+const simple=s=>norm(String(s||'')).replace(/[^a-z0-9]+/g,' ').trim();
+window.retirerProspect=texte=>{
+  const t=simple(texte).replace(/^jarvis /,'');
+  if(attente){
+    const p=attente;attente=null;
+    if(/^(oui( je)?( confirme)?|je confirme|confirme)( jarvis)?$/.test(t)){
+      faire(db.from('prospects').delete().eq('id',p.id)).then(ok=>dire(ok?p.nom+' est supprimé.':'Je n\u2019ai pas réussi à le supprimer.'));return true}
+    if(/^(non|annule|stop)\b/.test(t)){dire('D\u2019accord, je ne supprime rien.');return true}
+  }
+  const m=t.match(/^(?:retire|retirer|supprime|supprimer|enleve|enlever|efface|effacer)(?: moi)? (.+)$/);
+  if(!m||/rendez|agenda|commission|facture|proprietaire|recette/.test(m[1]))return false;
+  if(!connecte){dire('Connecte-toi d\u2019abord dans la comptabilité.');return true}
+  const cherche=m[1].replace(/\b(le|la|les|l|ce|cette|de|du|des|prospect|prospects|fiche|qui s appelle)\b/g,' ').replace(/\s+/g,' ').trim();
+  (async()=>{
+    await lire();
+    if(!cherche){aller('prospects');dire('Dis-moi le nom du prospect à retirer.');return}
+    const mots=cherche.split(' ');
+    const trouves=liste.filter(p=>{const f=' '+simple([p.nom,p.ville,p.contact].join(' '))+' ';return mots.every(x=>f.includes(' '+x+' '))});
+    if(!trouves.length){dire('Je ne trouve aucun prospect avec « '+cherche+' ».');return}
+    if(trouves.length>1){aller('prospects');dire('J\u2019en trouve '+trouves.length+'. Précise avec le nom complet ou la ville.');return}
+    attente=trouves[0];aller('accueil');
+    dire('Je supprime '+[attente.nom,attente.ville].filter(Boolean).join(', ')+' ? Réponds oui ou non.');
+  })();
+  return true;
+};
 })();
 </script>
 <script>
